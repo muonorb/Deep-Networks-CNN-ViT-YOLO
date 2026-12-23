@@ -1,0 +1,2 @@
+stage,start_weights,epochs,total_epochs,imgsz,batch,close_mosaic,eval_weights,train_mAP50,train_mAP50-95,val_mAP50,val_mAP50-95,test_mAP50,test_mAP50-95
+stage01,yolo26n.pt,20,20,960,8,10,best,0.92199,0.71376,0.29018,0.19728,0.49221,0.39005

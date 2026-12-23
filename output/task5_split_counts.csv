@@ -1,0 +1,11 @@
+number,category,train,val,test,total
+1,diver,86,0,31,117
+2,seal,371,46,83,500
+3,fish,2211,96,823,3130
+4,cage,37,3,5,45
+5,jellyfish,281,13,168,462
+6,bird,181,47,34,262
+7,object,107,9,1,117
+8,crustacea,91,4,66,161
+9,cephalopod,640,23,4,667
+10,rov,150,0,0,150

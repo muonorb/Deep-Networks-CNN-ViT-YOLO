@@ -1,0 +1,430 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage[export]{adjustbox}
+\usepackage{tikz}
+\usetikzlibrary{positioning}
+\usepackage[hidelinks]{hyperref}
+\usepackage{parskip}
+
+\graphicspath{{output/}}
+
+\begin{document}
+
+\vspace*{-1.5cm}
+\begin{center}
+    {\LARGE CS 5330 Project 5: Recognition using Deep Networks}\\[0.3cm]
+    {\large Akashdeep Gangatkar Madhusudhan}\\[0.15cm]
+    {\large \today}
+\end{center}
+
+% ---------------------------------------------------------------------------
+\section{Project Overview}
+This project is about building, training and testing deep networks for recognition tasks. First, a small convolutional network was trained on the MNIST digit data set, reaching about 98.6\% test accuracy, and it correctly classified ten digits written by hand. Next, its first-layer filters were plotted and applied to an image, showing that the network learns simple edge and stroke detectors. The convolutional layers were then replaced with a small vision transformer, and the two models were compared. After that, an automated experiment on the KMNIST data set changed the number of filters, the dropout rate and the number of hidden nodes one at a time, to see how each affects accuracy and training time. Finally, a YOLO model was trained to detect marine animals in the Marine Situ pier data set, using a split that keeps images from the same time period together. Two extensions were added: replacing the learned first layer with fixed Gabor filters, which gave almost the same accuracy, and training YOLO on the pier and stereo data sets together, which improved the overall detection scores.
+
+% ---------------------------------------------------------------------------
+\section{Task 1: Build and Train a Network to Recognize Digits}
+
+\subsection{Get the MNIST Digit Data Set}
+MNIST has 60{,}000 training and 10{,}000 test images of handwritten digits ($28\times28$, white on black). The images are normalised with mean 0.1307 and standard deviation 0.3081. The test set is not shuffled, so the first six digits are always the same (Figure~\ref{fig:first_six}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.4\linewidth]{task1_first_six.png}
+    \caption{The first six MNIST test digits.}
+    \label{fig:first_six}
+\end{figure}
+
+\subsection{Build a CNN Network Model}
+The network has two convolution layers (10 and 20 filters of $5\times5$), each followed by $2\times2$ max pooling and ReLU, with dropout (0.5) after the second one. The output is flattened to 320 values and passed through a 50-node layer and a 10-node log-softmax output (Figure~\ref{fig:network}). It has 21{,}840 parameters.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=0.2cm,
+    layer/.style={draw, rounded corners, minimum width=6cm, minimum height=0.5cm, align=center, font=\small},
+    conv/.style={layer, fill=blue!12},
+    pool/.style={layer, fill=orange!15},
+    fc/.style={layer, fill=green!12},
+    io/.style={layer, fill=gray!12},
+    size/.style={font=\scriptsize, text=black!65},
+    arr/.style={->, thick}
+]
+\node[io]   (in)    {Input image};
+\node[conv, below=of in]    (c1)    {Conv2d: 10 filters, $5\times5$};
+\node[pool, below=of c1]    (p1)    {MaxPool $2\times2$ + ReLU};
+\node[conv, below=of p1]    (c2)    {Conv2d: 20 filters, $5\times5$};
+\node[pool, below=of c2]    (d)     {Dropout ($p = 0.5$)};
+\node[pool, below=of d]     (p2)    {MaxPool $2\times2$ + ReLU};
+\node[fc,   below=of p2]    (fl)    {Flatten};
+\node[fc,   below=of fl]    (f1)    {Linear: 50 nodes + ReLU};
+\node[fc,   below=of f1]    (f2)    {Linear: 10 nodes + log-softmax};
+\node[io,   below=of f2]    (out)   {Class scores (digits 0--9)};
+\foreach \a/\b in {in/c1, c1/p1, p1/c2, c2/d, d/p2, p2/fl, fl/f1, f1/f2, f2/out}
+    \draw[arr] (\a) -- (\b);
+\node[size, right=0.2cm of in]  {$1\times28\times28$};
+\node[size, right=0.2cm of c1]  {$10\times24\times24$};
+\node[size, right=0.2cm of p1]  {$10\times12\times12$};
+\node[size, right=0.2cm of c2]  {$20\times8\times8$};
+\node[size, right=0.2cm of d]   {$20\times8\times8$};
+\node[size, right=0.2cm of p2]  {$20\times4\times4$};
+\node[size, right=0.2cm of fl]  {$320$};
+\node[size, right=0.2cm of f1]  {$50$};
+\node[size, right=0.2cm of f2]  {$10$};
+\end{tikzpicture}
+\caption{CNN architecture with the output size of each layer.}
+\label{fig:network}
+\end{figure}
+
+\subsection{Train the Model}
+The model was trained for 5 epochs with SGD (learning rate 0.01, momentum 0.5) and batch size 64.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.49\linewidth}\includegraphics[width=\linewidth]{task1_loss.png}\caption{Loss}\end{subfigure}
+    \begin{subfigure}{0.49\linewidth}\includegraphics[width=\linewidth]{task1_accuracy.png}\caption{Accuracy}\end{subfigure}
+    \caption{CNN training and test loss and accuracy.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{ccccc}
+\toprule
+Epoch & Train loss & Train acc. (\%) & Test loss & Test acc. (\%) \\
+\midrule
+1 & 0.1731 & 96.30 & 0.1588 & 96.51 \\
+2 & 0.1045 & 97.69 & 0.0949 & 97.94 \\
+3 & 0.0762 & 98.27 & 0.0696 & 98.41 \\
+4 & 0.0698 & 98.38 & 0.0627 & 98.51 \\
+5 & 0.0675 & 98.50 & 0.0612 & 98.64 \\
+\bottomrule
+\end{tabular}
+\caption{Loss and accuracy after each epoch.}
+\end{table}
+
+The model reaches 98.64\% test accuracy. Test accuracy stays slightly above training accuracy, so there is no overfitting; dropout is only active during training.
+
+\subsection{Save the Network to a File}
+The trained weights were saved to a file so the later tasks can load the model without retraining.
+
+\subsection{Read the Network and Run It on the Test Set}
+The saved model was loaded in evaluation mode (dropout off) and run on the first ten test images (Figure~\ref{fig:test_terminal}). All ten are correct. The winning output is always close to 0 (probability near 1), and the closest runners-up are similar-looking digits, such as 4 for a slanted 1 and 9 for a 4.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{task1_test_terminal.png}
+    \caption{Outputs, predicted digit and true label for the first ten test images.}
+    \label{fig:test_terminal}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.4\linewidth]{task1_predictions.png}
+    \caption{The first nine test digits with their predictions.}
+\end{figure}
+
+\subsection{Test the Network on New Inputs}
+Digits 0--9 were written with a thick marker on white paper, photographed and cropped. Each image was converted to greyscale, resized to $28\times28$, inverted to white on black, and normalised like MNIST (Figure~\ref{fig:hw_processing}). All 10 were classified correctly (Figure~\ref{fig:hw_results}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{task1_handwritten_processing.png}
+    \caption{Handwritten digits before (top) and after (bottom) preprocessing.}
+    \label{fig:hw_processing}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.6\linewidth]{task1_handwritten.png}
+    \caption{Predictions on the handwritten digits: 10/10 correct.}
+    \label{fig:hw_results}
+\end{figure}
+
+A second set, written with a thinner pen under uneven lighting, got only 5/10, with most errors predicted as 8 (Figure~\ref{fig:hw2_results}). The grey paper turns dark grey after inversion instead of pure black, so the network sees faint brightness everywhere. To test this, extra steps were added one at a time (Table~\ref{tab:hw2_fix}). A threshold that makes the background pure black helped the most, and centring the digit in a $20\times20$ box like MNIST helped further. Thickening the strokes (blur or dilation) only helped once the digit was centred. The remaining error is a 7 with a crossbar, a style that is rare in MNIST.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.55\linewidth]{task1_handwritten2.png}
+    \caption{Predictions on the second handwritten set (5/10).}
+    \label{fig:hw2_results}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lc}
+\toprule
+Preprocessing & Correct \\
+\midrule
+Original (resize, invert) & 5/10 \\
++ threshold & 7/10 \\
++ threshold + blur or dilation & 7/10 \\
++ threshold + centre & 8/10 \\
++ threshold + dilation + centre & 9/10 \\
+\bottomrule
+\end{tabular}
+\caption{Extra preprocessing on the second handwritten set.}
+\label{tab:hw2_fix}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\section{Task 2: Examine the Network}
+
+\subsection{Analyze the First Layer}
+The first layer has weights of shape $[10, 1, 5, 5]$, i.e. ten $5\times5$ filters (Figure~\ref{fig:task2_terminal}). Most filters have a positive band next to a negative band, so they work as edge detectors (Figure~\ref{fig:filters}): filters 0 and 9 detect horizontal edges, filter 8 vertical edges, filter 2 diagonal edges, and filter 4 acts like an inverted blur.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.42\linewidth,valign=t]{task2_terminal_1.png}\hspace{0.03\linewidth}%
+    \includegraphics[width=0.273\linewidth,valign=t]{task2_terminal_2.png}
+    \caption{The printed model and the conv1 filter weights.}
+    \label{fig:task2_terminal}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\linewidth]{task2_filters.png}
+    \caption{The ten conv1 filters (yellow = positive, blue = negative).}
+    \label{fig:filters}
+\end{figure}
+
+\subsection{Show the Effect of the Filters}
+Each filter was applied to the first training image with OpenCV's filter2D (Figure~\ref{fig:filter_results}). The results match the filters: the horizontal-edge filters light up the top and bottom of the 5, filter 8 its vertical side and filter 2 its diagonal. The first layer turns the image into edge maps that later layers combine into digit shapes.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.45\linewidth]{task2_filter_results.png}
+    \caption{Each filter next to its result on the first training image.}
+    \label{fig:filter_results}
+\end{figure}
+
+% ---------------------------------------------------------------------------
+\section{Task 3: Re-implement the Network Using Transformer Layers}
+The convolution layers were replaced by a small vision transformer from the provided template:
+\begin{itemize}
+    \item $4\times4$ patches with stride 2 give 169 tokens of size 48, plus a learned positional embedding;
+    \item four transformer layers with 8 attention heads and a 128-unit feed-forward network;
+    \item the tokens are averaged and passed to a 128-node layer and a 10-node output.
+\end{itemize}
+It was trained with the template defaults: 15 epochs, batch size 64, AdamW (learning rate $10^{-3}$).
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.49\linewidth}\includegraphics[width=\linewidth]{task3_loss.png}\caption{Loss}\end{subfigure}
+    \begin{subfigure}{0.49\linewidth}\includegraphics[width=\linewidth]{task3_accuracy.png}\caption{Accuracy}\end{subfigure}
+    \caption{Transformer training and test loss and accuracy.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lcc}
+\toprule
+ & CNN & Transformer \\
+\midrule
+Parameters & 21{,}840 & 104{,}842 \\
+Epochs & 5 & 15 \\
+Test accuracy after 5 epochs (\%) & 98.64 & 97.65 \\
+Best test accuracy (\%) & 98.64 & 98.76 (epoch 12) \\
+Final test accuracy (\%) & 98.64 & 98.39 \\
+Training time & $\approx$1 min & $\approx$22 min \\
+\bottomrule
+\end{tabular}
+\caption{CNN vs.\ transformer.}
+\end{table}
+
+The transformer reaches a similar final accuracy but learns more slowly and takes about twenty times longer, even with five times more parameters. A CNN already assumes that nearby pixels belong together, while the transformer has to learn this from the data. From epoch 6 on it also overfits slightly (training accuracy above test).
+
+% ---------------------------------------------------------------------------
+\section{Task 4: Design Your Own Experiment}
+
+\subsection{Develop a Plan}
+The Task 1 CNN was tested on KMNIST (10 handwritten Japanese characters, same format as MNIST but harder). To keep the runs fast, each network was trained for 5 epochs on 10{,}000 training images, with 5{,}000 other images for validation and the full test set for final scores. Three dimensions were varied, with ten values each:
+\begin{itemize}
+    \item number of filters: 2 to 64 (conv2 has twice as many);
+    \item dropout rate: 0.0 to 0.9;
+    \item hidden nodes: 10 to 500.
+\end{itemize}
+Starting from the Task 1 settings, one dimension is changed at a time while the other two stay fixed, and the value with the best validation accuracy is kept. All three are swept twice, giving 60 networks.
+
+\subsection{Predict the Results}
+\begin{enumerate}
+    \item More filters will help up to about 24--32, while training time keeps rising.
+    \item Moderate dropout (0.2--0.5) will be best; no dropout will overfit.
+    \item Hidden nodes will help up to about 100--150 and barely affect training time.
+\end{enumerate}
+
+\subsection{Execute the Plan}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{task4_results.png}
+    \caption{Training accuracy (blue), test accuracy (green) and training time (red) for each sweep. Dashed = round 1, solid = round 2.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lccc}
+\toprule
+Settings (filters / dropout / hidden) & Val. acc. (\%) & Test acc. (\%) & Time (s) \\
+\midrule
+Baseline: 10 / 0.5 / 50 & 85.08 & 70.09 & 1.0 \\
+Best: 48 / 0.5 / 75 & 93.00 & 82.31 & 2.8 \\
+\bottomrule
+\end{tabular}
+\caption{Baseline vs.\ best settings found.}
+\end{table}
+
+The search raised test accuracy from 70.09\% to 82.31\%, and it had already settled after the first round.
+\begin{itemize}
+    \item \textbf{Filters (mostly supported):} the biggest effect, from 64\% with 2 filters to 83\% with 48. It levelled off later than predicted, and training time rose from 0.5\,s to 3.8\,s.
+    \item \textbf{Dropout (partly supported):} accuracy was flat from 0.1 to 0.8 and only dropped at 0.0 and 0.9. No overfitting appeared without dropout, because 5 epochs are too few to overfit.
+    \item \textbf{Hidden nodes (partly supported):} only 10 nodes hurt; accuracy levelled off from about 20--30 nodes, much earlier than predicted. Training time barely changed.
+\end{itemize}
+Test accuracy was about 10 points below validation for every setting, which suggests the KMNIST test set is slightly different from the training data. The ranking of settings was the same on both.
+
+% ---------------------------------------------------------------------------
+\section{Task 5: Train a YOLO Network on the Marine Situ Data}
+
+\subsection{Build Training, Validation, and Test Sets}
+The pier data set has 2{,}540 underwater images with 5{,}611 boxes in ten very unbalanced classes. The images are frames from short recordings, so a random split would put near-copies of training images in the test set. The provided script was used to keep each time block in a single split.
+
+Several methods, block sizes and seeds were compared. The chronological split left most classes out of validation, and random splits had no birds or divers in validation and test. The chosen split uses the \emph{coverage} method with 4-hour blocks and seed 15 (Table~\ref{tab:yolo_split}). Training was given priority, so some classes have very few validation or test examples, and ROV only appears in training.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Category & Train & Val & Test & Total \\
+\midrule
+diver      &   86 &   0 &   31 &  117 \\
+seal       &  371 &  46 &   83 &  500 \\
+fish       & 2211 &  96 &  823 & 3130 \\
+cage       &   37 &   3 &    5 &   45 \\
+jellyfish  &  281 &  13 &  168 &  462 \\
+bird       &  181 &  47 &   34 &  262 \\
+object     &  107 &   9 &    1 &  117 \\
+crustacea  &   91 &   4 &   66 &  161 \\
+cephalopod &  640 &  23 &    4 &  667 \\
+rov        &  150 &   0 &    0 &  150 \\
+\midrule
+Images      & 2053 & 204 &  283 & 2540 \\
+\bottomrule
+\end{tabular}
+\caption{Boxes per class in each split.}
+\label{tab:yolo_split}
+\end{table}
+
+\subsection{Train an Ultralytics YOLO Model}
+A pretrained YOLO26n (nano) model was trained on an Apple M3 Pro with these choices:
+\begin{itemize}
+    \item \textbf{nano model:} fast, and a bigger model would mostly overfit on about 2{,}000 images;
+    \item \textbf{image size 960:} keeps small fish visible in the large frames;
+    \item \textbf{20 epochs, batch size 8:} mosaic augmentation is used in the first 10 epochs (with the default 10 epochs it would never be used);
+    \item \textbf{best.pt:} the weights with the best validation score (epoch 10).
+\end{itemize}
+Training took 58 minutes.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{task5_results.png}
+    \caption{YOLO training and validation curves.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{Train} & \multicolumn{2}{c}{Test} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Category & mAP50 & mAP50--95 & mAP50 & mAP50--95 \\
+\midrule
+diver      & 0.999 & 0.821 & 0.770 & 0.658 \\
+seal       & 0.984 & 0.766 & 0.485 & 0.423 \\
+fish       & 0.966 & 0.696 & 0.917 & 0.584 \\
+cage       & 0.753 & 0.701 & 0.020 & 0.014 \\
+jellyfish  & 0.960 & 0.738 & 0.743 & 0.550 \\
+bird       & 0.990 & 0.751 & 0.590 & 0.483 \\
+object     & 0.982 & 0.819 & 0.000 & 0.000 \\
+crustacea  & 0.879 & 0.676 & 0.248 & 0.137 \\
+cephalopod & 0.966 & 0.673 & 0.236 & 0.175 \\
+rov        & 1.000 & 0.812 & --    & --    \\
+\midrule
+Mean over classes     & 0.948 & 0.745 & 0.445 & 0.336 \\
+Weighted by instances & --    & --    & 0.807 & 0.539 \\
+\bottomrule
+\end{tabular}
+\caption{Per-class results on the training and test sets.}
+\end{table}
+
+mAP50 measures whether an object was found, and mAP50--95 also measures how well the box fits. The plain class mean (0.445) treats a class with one test example the same as fish with 823, while the mean weighted by instances is 0.807. The model does well on common classes (fish, diver, jellyfish above 0.74) and poorly on rare ones. Training scores are near perfect, so the model overfits, and seal and bird lose about half their score because the test recordings look different. Classes with only 1--5 test examples (cage, object, cephalopod) are too small to judge.
+
+% ---------------------------------------------------------------------------
+\section{Extensions}
+
+\subsection{Fixed Gabor Filters as the First Layer}
+The first layer was replaced by ten fixed $5\times5$ Gabor filters at angles from $0^\circ$ to $162^\circ$, and frozen during training. Everything else was trained as in Task 1.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\linewidth]{ext_gabor_filters.png}
+    \caption{Top: the Gabor filters. Bottom: the learned filters from Task 1.}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lccc}
+        \toprule
+        First layer & Epoch 1 test & Best test & Final test \\
+        \midrule
+        Learned (Task 1) & 96.51\% & 98.64\% & 98.64\% \\
+        Fixed Gabor      & 97.34\% & 98.58\% & 98.18\% \\
+        \bottomrule
+    \end{tabular}
+    \caption{Learned vs.\ fixed Gabor first layer.}
+\end{table}
+
+The Gabor version does almost as well and even learns faster in the first epoch. Since the learned filters are already edge detectors, a fixed set of edge filters works nearly as well, so the first layer does not need to be learned for MNIST.
+
+\subsection{Combining the Stereo and Pier Data Sets}
+The left images of the stereo data set (1{,}186 images) were added to the pier training set. Crab, Fish and Seal were mapped to the pier classes, and Fish School was dropped because one box covers a whole group. The validation and test sets stayed the same as in Task 5, so the comparison is fair.
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lcccc}
+        \toprule
+        & \multicolumn{2}{c}{mAP50} & \multicolumn{2}{c}{mAP50--95} \\
+        Class & Pier only & Combined & Pier only & Combined \\
+        \midrule
+        fish       & 0.917 & 0.928 & 0.584 & 0.630 \\
+        jellyfish  & 0.743 & 0.758 & 0.550 & 0.569 \\
+        seal       & 0.485 & 0.859 & 0.423 & 0.780 \\
+        crustacea  & 0.248 & 0.142 & 0.137 & 0.094 \\
+        bird       & 0.590 & 0.907 & 0.483 & 0.758 \\
+        diver      & 0.770 & 0.792 & 0.658 & 0.657 \\
+        cage       & 0.020 & 0.000 & 0.014 & 0.000 \\
+        cephalopod & 0.236 & 0.037 & 0.175 & 0.016 \\
+        object     & 0.000 & 0.007 & 0.000 & 0.007 \\
+        \midrule
+        Mean over classes     & 0.445 & 0.492 & 0.336 & 0.390 \\
+        Weighted by instances & 0.807 & 0.846 & 0.539 & 0.602 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Test results: pier only vs.\ pier + stereo.}
+\end{table}
+
+The extra data improved all the summary scores. Seal improved the most, which fits the extra seal images, but bird improved just as much without any new data, so part of the change is just run-to-run variation. Crustacea got worse, because the few stereo crabs look different from the pier ones.
+
+% ---------------------------------------------------------------------------
+\section{Reflection}
+This project showed that the data matters as much as the network. The CNN reached almost 99\% on MNIST, but failed on handwritten digits that did not look like MNIST until the preprocessing was fixed. The Gabor extension showed that the first layer mostly learns simple edge detectors, and the transformer showed why convolutions are a good fit for small images. The YOLO task showed that a fair data split is as important as the training itself, and that one average score can hide very weak classes.
+
+% ---------------------------------------------------------------------------
+\section{Acknowledgements}
+Thanks to Professor Bruce A. Maxwell for the project description, the transformer template (with Andy Zhao) and the YOLO scripts. The PyTorch MNIST tutorial and the PyTorch, OpenCV and Ultralytics documentation were used as references. Claude (Anthropic) was used as an assistant for code and writing.
+
+\end{document}

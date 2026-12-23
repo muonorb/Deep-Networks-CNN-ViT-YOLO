@@ -1,0 +1,39 @@
+# Python environment / cache
+.venv/
+__pycache__/
+*.pyc
+
+# Duplicate copy of the code made for course submission
+Project 5/
+
+# MNIST and KMNIST are downloaded automatically by torchvision on the first run
+Dataset/MNIST/
+Dataset/KMNIST/
+
+# Duplicate MNIST download (not used by the code)
+Dataset/archive/
+
+# CONFIDENTIAL: MarineSitu is a private company data set and must never be committed.
+# This covers the images, the annotation files and the YOLO splits built from them.
+Dataset/MarineSitu/
+
+# YOLO runs: keep only aggregate metrics and plots.
+# Exclude anything that shows dataset images (training/validation batches, label plots)
+# and the weights trained on the confidential data.
+runs/**/*.jpg
+runs/**/weights/
+runs/**/args.yaml
+
+# Course hand-outs, personal notes, duplicate report build
+tasks.txt
+Codewalk_Guide.pdf
+report.pdf
+
+# LaTeX build files
+*.aux
+*.log
+*.out
+
+# OS / editor
+.DS_Store
+.vscode/
